@@ -102,6 +102,11 @@ module SolidusStripe::CheckoutTestHelper
   end
 
   def fill_in_stripe_zip(zip)
+    within_frame(find_stripe_iframe) do
+      field = focus_stripe_input('postalCode')
+      field.value.length.times { field.send_keys [:backspace] }
+    end
+
     fills_in_stripe_input 'postalCode', with: zip
   end
 
@@ -110,6 +115,7 @@ module SolidusStripe::CheckoutTestHelper
       within_frame(find_stripe_iframe) do
         field = focus_stripe_input(name)
         with.to_s.chars.each { field.send_keys(_1) }
+        expect(page).to have_field(name, with: Regexp.new(with.to_s.chars.join(".*")))
       end
     end
   end
