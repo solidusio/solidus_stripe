@@ -232,6 +232,8 @@ module SolidusStripe::CheckoutTestHelper
     button = find_button("Save and Continue")
     wait_for_position_to_settle(button)
     button.click
+
+    expect(page).to have_current_path('/checkout/confirm')
     expect(page).to have_content("Put your terms and conditions here")
   end
 
