@@ -32,6 +32,33 @@ RSpec.describe SolidusStripe::Webhook::PaymentIntentSubscriber do
         expect(payment.reload.state).to eq "completed"
       end
 
+      it "completes a processing payment" do
+        payment_method = create(:solidus_stripe_payment_method)
+        source = create(:solidus_stripe_payment_source, payment_method:, stripe_payment_method_id: "pm_456")
+        stripe_payment_intent = Stripe::PaymentIntent.construct_from(
+          id: "pi_123",
+          amount: 1000,
+          amount_received: 1000,
+          currency: "usd",
+          payment_method: "pm_456"
+        )
+        payment = create(:payment,
+          amount: 10,
+          payment_method: payment_method,
+          response_code: stripe_payment_intent.id,
+          source: source,
+          state: "processing")
+        event = SolidusStripe::Webhook::EventWithContextFactory.from_object(
+          payment_method: payment_method,
+          object: stripe_payment_intent,
+          type: "payment_intent.succeeded"
+        ).solidus_stripe_object
+
+        described_class.new.capture_payment(event)
+
+        expect(payment.reload.state).to eq "completed"
+      end
+
       it "adds a log entry to the payment" do
         payment_method = create(:solidus_stripe_payment_method)
         source = create(:solidus_stripe_payment_source, payment_method:, stripe_payment_method_id: "pm_456")
@@ -248,6 +275,26 @@ RSpec.describe SolidusStripe::Webhook::PaymentIntentSubscriber do
       expect(payment.reload.state).to eq "failed"
     end
 
+    it "fails a processing payment" do
+      payment_method = create(:solidus_stripe_payment_method)
+      source = create(:solidus_stripe_payment_source, payment_method:, stripe_payment_method_id: "pm_456")
+      stripe_payment_intent = Stripe::PaymentIntent.construct_from(id: "pi_123", payment_method: "pm_456")
+      payment = create(:payment,
+        payment_method: payment_method,
+        response_code: stripe_payment_intent.id,
+        source: source,
+        state: "processing")
+      event = SolidusStripe::Webhook::EventWithContextFactory.from_object(
+        payment_method: payment_method,
+        object: stripe_payment_intent,
+        type: "payment_intent.payment_failed"
+      ).solidus_stripe_object
+
+      described_class.new.fail_payment(event)
+
+      expect(payment.reload.state).to eq "failed"
+    end
+
     it "adds a log entry to the payment" do
       payment_method = create(:solidus_stripe_payment_method)
       source = create(:solidus_stripe_payment_source, payment_method:, stripe_payment_method_id: "pm_456")
@@ -304,6 +351,26 @@ RSpec.describe SolidusStripe::Webhook::PaymentIntentSubscriber do
         response_code: stripe_payment_intent.id,
         source: source,
         state: "pending")
+      event = SolidusStripe::Webhook::EventWithContextFactory.from_object(
+        payment_method: payment_method,
+        object: stripe_payment_intent,
+        type: "payment_intent.canceled"
+      ).solidus_stripe_object
+
+      described_class.new.void_payment(event)
+
+      expect(payment.reload.state).to eq "void"
+    end
+
+    it "voids a processing payment" do
+      payment_method = create(:solidus_stripe_payment_method)
+      source = create(:solidus_stripe_payment_source, payment_method:, stripe_payment_method_id: "pm_456")
+      stripe_payment_intent = Stripe::PaymentIntent.construct_from(id: "pi_123", cancellation_reason: "duplicate", payment_method: "pm_456")
+      payment = create(:payment,
+        payment_method: payment_method,
+        response_code: stripe_payment_intent.id,
+        source: source,
+        state: "processing")
       event = SolidusStripe::Webhook::EventWithContextFactory.from_object(
         payment_method: payment_method,
         object: stripe_payment_intent,

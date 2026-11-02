@@ -83,6 +83,19 @@ module SolidusStripe
       create_slug_entry!(slug: slug)
     end
 
+    # Stripe confirms captures, purchases and voids through webhooks, so the
+    # payment is left processing until the corresponding payment_intent event
+    # arrives (see SolidusStripe::Webhook::PaymentIntentSubscriber).
+    #
+    # Authorizations are confirmed synchronously when the payment intent is
+    # confirmed, so they don't need to wait for a webhook.
+    #
+    # @param action [Symbol] one of :authorize, :purchase, :capture or :void
+    # @return [Boolean] whether the action is confirmed asynchronously
+    def performed_async?(action)
+      %i[capture purchase void].include?(action)
+    end
+
     # The method that should be used is "Spree::PaymentMethod#reusable_sources".
     # However, in the dedicated partial source form, the reusable_sources are
     # assigned to "previous_cards":
