@@ -134,4 +134,18 @@ RSpec.describe SolidusStripe::PaymentMethod do
       expect(create(:solidus_stripe_payment_method).slug).not_to eq(slug)
     end
   end
+
+  describe '#performed_async?' do
+    it 'is true for actions confirmed by Stripe webhooks' do
+      payment_method = described_class.new
+
+      expect(payment_method.performed_async?(:purchase)).to be(true)
+      expect(payment_method.performed_async?(:capture)).to be(true)
+      expect(payment_method.performed_async?(:void)).to be(true)
+    end
+
+    it 'is false for authorize' do
+      expect(described_class.new.performed_async?(:authorize)).to be(false)
+    end
+  end
 end

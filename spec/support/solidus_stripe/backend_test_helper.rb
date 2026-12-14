@@ -18,6 +18,12 @@ module SolidusStripe::BackendTestHelper
     )
   end
 
+  # Solidus versions that support asynchronous payments leave the payment
+  # processing until the Stripe webhook confirms the result.
+  def expected_payment_state(synchronous_state)
+    Spree::PaymentMethod.method_defined?(:performed_async?) ? 'processing' : synchronous_state
+  end
+
   def payment_method
     # Memoize the payment method id to avoid fetching it multiple times
     @payment_method ||= SolidusStripe::PaymentMethod.first || create_payment_method
@@ -118,6 +124,9 @@ module SolidusStripe::BackendTestHelper
   def create_captured_payment(card_number: '4242424242424242')
     payment = create_authorized_payment(card_number: card_number)
     payment.capture!
+    # Stand in for the payment_intent.succeeded webhook on Solidus versions
+    # that process Stripe captures asynchronously.
+    payment.complete! if payment.processing?
     payment
   end
 

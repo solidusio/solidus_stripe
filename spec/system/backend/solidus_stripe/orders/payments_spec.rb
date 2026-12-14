@@ -37,7 +37,7 @@ RSpec.describe 'SolidusStripe Orders Payments', :js, :vcr do
       capture_payment
 
       expect(page).to have_content('Payment Updated')
-      expect(payment.reload.state).to eq('completed')
+      expect(payment.reload.state).to eq(expected_payment_state('completed'))
       expect(payment.capture_events.first.amount).to eq(payment.amount)
       expects_payment_to_have_correct_capture_amount_on_stripe(payment, payment.amount)
     end
@@ -51,7 +51,7 @@ RSpec.describe 'SolidusStripe Orders Payments', :js, :vcr do
       capture_partial_payment_amount(payment, partial_capture_amount)
 
       expect(page).to have_content('Payment Updated')
-      expect(payment.reload.state).to eq('completed')
+      expect(payment.reload.state).to eq(expected_payment_state('completed'))
       expect(payment.capture_events.first.amount).to eq(payment.amount)
       expects_payment_to_have_correct_capture_amount_on_stripe(payment, partial_capture_amount)
     end
@@ -63,7 +63,7 @@ RSpec.describe 'SolidusStripe Orders Payments', :js, :vcr do
       void_payment
 
       expect(page).to have_content('Payment Updated')
-      expect(payment.reload.state).to eq('void')
+      expect(payment.reload.state).to eq(expected_payment_state('void'))
       expects_payment_to_be_voided_on_stripe(payment)
     end
 
@@ -114,7 +114,7 @@ RSpec.describe 'SolidusStripe Orders Payments', :js, :vcr do
       cancel_order
 
       expect(page).to have_content('Order canceled')
-      expect(payment.reload.state).to eq('void')
+      expect(payment.reload.state).to eq(expected_payment_state('void'))
       expects_payment_to_be_voided_on_stripe(payment)
     end
 
@@ -127,7 +127,7 @@ RSpec.describe 'SolidusStripe Orders Payments', :js, :vcr do
       payment = last_valid_payment
 
       expect(page).to have_content('Payment Updated')
-      expect(payment.reload.state).to eq('completed')
+      expect(payment.reload.state).to eq(expected_payment_state('completed'))
       expect(payment.capture_events.first.amount).to eq(payment.amount)
       expects_payment_to_have_correct_capture_amount_on_stripe(payment, payment.amount)
     end
