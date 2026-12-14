@@ -230,7 +230,7 @@ module SolidusStripe::CheckoutTestHelper
   def submit_payment
     expect(page).to have_content("Payment Information")
     button = find_button("Save and Continue")
-    wait_for_position_to_settle(button)
+    # wait_for_position_to_settle(button)
     button.click
 
     expect(page).to have_current_path('/checkout/confirm')
