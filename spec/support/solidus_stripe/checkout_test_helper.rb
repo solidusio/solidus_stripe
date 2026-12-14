@@ -223,8 +223,28 @@ module SolidusStripe::CheckoutTestHelper
 
   def submit_payment
     expect(page).to have_content("Payment Information")
-    click_button("Save and Continue")
+    button = find_button("Save and Continue")
+    wait_for_position_to_settle(button)
+    button.click
     expect(page).to have_content("Put your terms and conditions here")
+  end
+
+  # Stripe Link can expand the Payment Element after it loads, moving the
+  # elements below it. A click that races that move lands on nothing.
+  def wait_for_position_to_settle(element, timeout: 10, interval: 0.5, stable_samples: 3)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+    samples = []
+
+    loop do
+      samples << element.evaluate_script("this.getBoundingClientRect().top + window.scrollY")
+      break if samples.size >= stable_samples && samples.last(stable_samples).uniq.size == 1
+
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        raise "Element kept moving for #{timeout}s: #{samples.last(stable_samples).inspect}"
+      end
+
+      sleep interval
+    end
   end
 
   def check_terms_of_service
