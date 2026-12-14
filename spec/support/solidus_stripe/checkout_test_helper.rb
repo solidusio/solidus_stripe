@@ -102,13 +102,20 @@ module SolidusStripe::CheckoutTestHelper
   end
 
   def fill_in_stripe_zip(zip)
+    within_frame(find_stripe_iframe) do
+      field = focus_stripe_input('postalCode')
+      field.value.length.times { field.send_keys [:backspace] }
+    end
+
     fills_in_stripe_input 'postalCode', with: zip
   end
 
   def fills_in_stripe_input(name, with:)
     using_wait_time(10) do
       within_frame(find_stripe_iframe) do
-        with.to_s.chars.each { find(%{input[name="#{name}"]}).send_keys(_1) }
+        field = focus_stripe_input(name)
+        with.to_s.chars.each { field.send_keys(_1) }
+        expect(page).to have_field(name, with: Regexp.new(with.to_s.chars.join(".*")))
       end
     end
   end
@@ -117,11 +124,20 @@ module SolidusStripe::CheckoutTestHelper
     %w[number expiry cvc postalCode].each do |name|
       using_wait_time(10) do
         within_frame(find_stripe_iframe) do
-          field = find(%{input[name="#{name}"]})
+          field = focus_stripe_input(name)
           field.value.length.times { field.send_keys [:backspace] }
         end
       end
     end
+  end
+
+  # Keys sent before Stripe has moved focus into a field are typed into the
+  # previously focused one.
+  def focus_stripe_input(name)
+    field = find(%{input[name="#{name}"]})
+    field.click
+    expect(page).to have_field(name, focused: true)
+    field
   end
 
   def find_stripe_iframe
@@ -217,8 +233,30 @@ module SolidusStripe::CheckoutTestHelper
 
   def submit_payment
     expect(page).to have_content("Payment Information")
-    click_button("Save and Continue")
+    button = find_button("Save and Continue")
+    # wait_for_position_to_settle(button)
+    button.click
+
+    expect(page).to have_current_path('/checkout/confirm')
     expect(page).to have_content("Put your terms and conditions here")
+  end
+
+  # Stripe Link can expand the Payment Element after it loads, moving the
+  # elements below it. A click that races that move lands on nothing.
+  def wait_for_position_to_settle(element, timeout: 10, interval: 0.5, stable_samples: 3)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+    samples = []
+
+    loop do
+      samples << element.evaluate_script("this.getBoundingClientRect().top + window.scrollY")
+      break if samples.size >= stable_samples && samples.last(stable_samples).uniq.size == 1
+
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        raise "Element kept moving for #{timeout}s: #{samples.last(stable_samples).inspect}"
+      end
+
+      sleep interval
+    end
   end
 
   def check_terms_of_service
@@ -230,8 +268,40 @@ module SolidusStripe::CheckoutTestHelper
     click_button("Place Order")
   end
 
+  # The payment intents come from VCR cassettes, so confirming them against
+  # live Stripe always fails. Redirect the way Stripe does after a successful
+  # confirmation instead.
+  STUB_STRIPE_CONFIRM_PAYMENT = <<~JS
+    (() => {
+      const element = document.querySelector('[data-controller~="solidus-stripe-confirm"]')
+      const controller = element &&
+        window.Stimulus.getControllerForElementAndIdentifier(element, 'solidus-stripe-confirm')
+
+      if (!controller || !controller.stripe) return false
+
+      controller.stripe.confirmPayment = async ({ clientSecret, confirmParams }) => {
+        const url = new URL(confirmParams.return_url)
+        url.searchParams.set('payment_intent', clientSecret.split('_secret_')[0])
+        url.searchParams.set('redirect_status', 'succeeded')
+        window.location.href = url.toString()
+        return {}
+      }
+
+      return true
+    })()
+  JS
+
+  def stub_stripe_confirm_payment
+    page.document.synchronize do
+      unless page.evaluate_script(STUB_STRIPE_CONFIRM_PAYMENT)
+        raise Capybara::ExpectationNotMet, "Stripe.js has not loaded on the confirm step"
+      end
+    end
+  end
+
   def complete_order
     check_terms_of_service
+    stub_stripe_confirm_payment
     confirm_order
     expect(page).to have_content('Your order has been processed successfully')
   end
