@@ -236,8 +236,40 @@ module SolidusStripe::CheckoutTestHelper
     click_button("Place Order")
   end
 
+  # The payment intents come from VCR cassettes, so confirming them against
+  # live Stripe always fails. Redirect the way Stripe does after a successful
+  # confirmation instead.
+  STUB_STRIPE_CONFIRM_PAYMENT = <<~JS
+    (() => {
+      const element = document.querySelector('[data-controller~="solidus-stripe-confirm"]')
+      const controller = element &&
+        window.Stimulus.getControllerForElementAndIdentifier(element, 'solidus-stripe-confirm')
+
+      if (!controller || !controller.stripe) return false
+
+      controller.stripe.confirmPayment = async ({ clientSecret, confirmParams }) => {
+        const url = new URL(confirmParams.return_url)
+        url.searchParams.set('payment_intent', clientSecret.split('_secret_')[0])
+        url.searchParams.set('redirect_status', 'succeeded')
+        window.location.href = url.toString()
+        return {}
+      }
+
+      return true
+    })()
+  JS
+
+  def stub_stripe_confirm_payment
+    page.document.synchronize do
+      unless page.evaluate_script(STUB_STRIPE_CONFIRM_PAYMENT)
+        raise Capybara::ExpectationNotMet, "Stripe.js has not loaded on the confirm step"
+      end
+    end
+  end
+
   def complete_order
     check_terms_of_service
+    stub_stripe_confirm_payment
     confirm_order
     expect(page).to have_content('Your order has been processed successfully')
   end
