@@ -108,7 +108,8 @@ module SolidusStripe::CheckoutTestHelper
   def fills_in_stripe_input(name, with:)
     using_wait_time(10) do
       within_frame(find_stripe_iframe) do
-        with.to_s.chars.each { find(%{input[name="#{name}"]}).send_keys(_1) }
+        field = focus_stripe_input(name)
+        with.to_s.chars.each { field.send_keys(_1) }
       end
     end
   end
@@ -117,11 +118,20 @@ module SolidusStripe::CheckoutTestHelper
     %w[number expiry cvc postalCode].each do |name|
       using_wait_time(10) do
         within_frame(find_stripe_iframe) do
-          field = find(%{input[name="#{name}"]})
+          field = focus_stripe_input(name)
           field.value.length.times { field.send_keys [:backspace] }
         end
       end
     end
+  end
+
+  # Keys sent before Stripe has moved focus into a field are typed into the
+  # previously focused one.
+  def focus_stripe_input(name)
+    field = find(%{input[name="#{name}"]})
+    field.click
+    expect(page).to have_field(name, focused: true)
+    field
   end
 
   def find_stripe_iframe
